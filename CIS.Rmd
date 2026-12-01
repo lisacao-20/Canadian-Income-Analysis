@@ -1,0 +1,371 @@
+```{r}
+library(MASS)
+```
+
+
+
+```{r}
+install.packages("car")
+library(car)
+```
+
+
+
+```{r}
+# Import Data
+data <- read.csv("CIS2022_PUMF.csv", header=TRUE) 
+```
+
+
+
+```{r}
+# A filter for non entries. This was only used for Mean/Median/Mode of the dataset
+library(dplyr)
+cleaned_ATINC <- filter(data, ATINC != 999999999996)
+```
+
+
+
+```{r}
+# Remaking all the needed values, mainly seperating catagorical variables
+# Sex
+data$SEX <- ifelse(data$SEX == 2, 1, 0)
+
+# Highest level of education
+data$EDU <- factor(data$HLEV2G, levels = c(1, 2, 3, 4), labels = c("NoHs", 
+"HS", "NonUni", "Uni"))
+
+# Age Group - should this be considered continuous with 15 levels?
+data$AGE <- factor(data$AGEGP, levels = 1:15, labels = c("Minor", "Minor", "Minor", 
+"Minor", "YA", "YA", "YA", "Adult", "Adult", "Adult", "Adult", "Adult", "Adult", "Elderly", "Elderly"))
+
+# Immigration
+data$IMM <- factor(data$YRIMMG, levels = c(6,1,2,3,4,5), labels = c("NotRecent", "<10", "10-29", "10-29", "NotRecent", "NotRecent"))
+
+# Minority Status
+data$VISMINFL <- ifelse(data$VISMINFL == 9, NA, ifelse(data$VISMINFL == 1, 1, 0))
+
+# Major City
+data$MBMREGP <- ifelse(data$MBMREGP %in% c(15, 21, 22, 23, 40), 1, 0)
+
+# Self Employed
+data$FSEMP <- ifelse(data$FSEMP == 6, NA, ifelse(data$FSEMP == 1, 1, 0))
+
+# Union Dues - NOT A GREAT FLAG
+# data$UDPDF <- ifelse(data$UDPD ==  999999999996, NA, ifelse(data$UDPD > 0, 1, 0))
+
+# Testing
+data$SCSUM <- ifelse(data$SCSUM == 11, 1, 0)
+
+data$USHRWKFL <- ifelse(data$USHRWK > 60, 1, 0)
+```
+
+
+
+```{r}
+# Subset data 
+new1 <- subset(data, 
+              select = c(ATINC, SEX, EDU, USHRWK, AGE, VISMINFL, IMM, MBMREGP, FSEMP, SCSUM, USHRWKFL))
+new1 <- subset(new1, ATINC != 999999999996 & ATINC > 0 & USHRWK != 999.6 & AGE != "Minor")
+new1 <- new1[complete.cases(new1),]
+```
+
+
+
+```{r}
+# Transformed USHRWKD
+new1$USHRWKSQ <- new1$USHRWK^2
+boxATINC <- (new1$ATINC)^(0.25)
+model <- lm(boxATINC ~ USHRWKSQ + AGE + MBMREGP + VISMINFL + IMM + FSEMP + EDU + SEX + SEX:EDU + VISMINFL:IMM, data = new1)
+```
+
+
+
+```{r}
+# Base Model
+model <- lm(ATINC ~ USHRWK + AGE + MBMREGP + VISMINFL + IMM + FSEMP + EDU + SEX:EDU + VISMINFL:IMM, data = new1)
+```
+
+
+
+```{r}
+# Log model
+new1$lnATINC <- log(new1$ATINC)
+model <- lm(lnATINC ~ USHRWK + AGE + MBMREGP + VISMINFL + IMM + FSEMP + EDU + SEX + USHRWKFL + USHRWKFL:USHRWK + IMM:VISMINFL, data = new1)
+```
+
+
+
+```{r}
+# Box model
+boxATINC <- (new1$ATINC)^(0.25)
+model <- lm(boxATINC ~ USHRWK + AGE + MBMREGP + VISMINFL + IMM + FSEMP + EDU + SEX + SCSUM + VISMINFL:IMM, data = new1)
+```
+
+
+
+```{r}
+boxcox(model)
+```
+
+
+
+```{r}
+# Summary of the model
+summary(model)
+```
+
+
+
+```{r}
+# model information of cleaned_ATINC
+# Used tp get the full mean/median/mode info of the full data - skipped values
+mean(cleaned_ATINC$ATINC)
+median(cleaned_ATINC$ATINC)
+sd(cleaned_ATINC$ATINC)
+get_mode <- function(x) {
+  uniq_x <- unique(x)
+  uniq_x[which.max(tabulate(match(x, uniq_x)))]
+}
+get_mode(cleaned_ATINC$ATINC)
+```
+
+
+
+```{r}
+# model information of new1
+# used to get mean/meadian/mode of the reduced dataset
+mean(new1$ATINC)
+median(new1$ATINC)
+sd(new1$ATINC)
+get_mode <- function(x) {
+  uniq_x <- unique(x)
+  uniq_x[which.max(tabulate(match(x, uniq_x)))]
+}
+get_mode(new1$ATINC)
+```
+
+
+
+```{r}
+# Residual vs Fitted
+y_value <- resid(model)
+x_value <- fitted(model)
+plot(x = x_value, y = y_value, xlab="Fitted", ylab="Residuals")
+```
+
+
+
+```{r}
+## QQ Plot
+qqnorm(resid(model))
+# qqnorm(resid(model))
+qqline(resid(model))
+```
+
+
+
+```{r}
+# Individual Graph
+pairs(new1[,1:9])
+```
+
+
+
+```{r}
+# Just for USHRWK
+new1$lnATINC <- log(new1$ATINC)
+pairs(new1[,c(11,4)])
+plot(x = new1$USHRWK, y = y_value, main="Residual vs Hours/Week", xlab="Hours/week", ylab="Residuals")
+```
+
+
+
+```{r}
+# Histogram of Residuals
+hist(resid(model))
+```
+
+
+
+```{r}
+# Histogram of Predictors
+hist(data$SEX)
+hist(data$HLEV2G)
+hist(data$MBMREGP)
+hist(data$USHRWK[data$USHRWK < 999], breaks = seq(from = min(data$USHRWK[data$USHRWK < 999]), to = max(data$USHRWK[data$USHRWK < 999]) + 2, by = 2), ylim = c(0, 20000))
+hist(data$AGEGP)
+hist(data$YRIMMG)
+hist(data$VISMINFL)
+hist(data$FSEMP)
+```
+
+
+
+```{r}
+# Residual vs Predictor. Recall y_value is residual of model
+plot(x = new1$SEX, y = y_value, main="Residual vs Sex", xlab="Sex", ylab="Residuals")
+plot(x = new1$EDU, y = y_value, main="Residual vs Education", xlab="Education", ylab="Residuals")
+plot(x = new1$MBMREGP, y = y_value, main="Residual vs Major City", xlab="Major City", ylab="Residuals")
+plot(x = new1$USHRWK, y = y_value, main="Residual vs Hours/Week", xlab="Hours/week", ylab="Residuals")
+plot(x = new1$AGE, y = y_value, main="Residual vs Age", xlab="Age", ylab="Residuals")
+plot(x = new1$VISMINFL, y = y_value, main="Residual vs Visible Minority", xlab="Visible Minority", ylab="Residuals")
+plot(x = new1$IMM, y = y_value, main="Residual vs Immigration", xlab="Immigration", ylab="Residuals")
+plot(x = new1$FSEMP, y = y_value, main="Residual vs Self Employed", xlab="Self Employed", ylab="Residuals")
+```
+
+
+
+```{r}
+# Residual vs USHRWK. Recall y_value is residual of model
+plot(x = new1$USHRWK, y = y_value, main="Residual vs Hours/Week", xlab="Hours/week", ylab="Residuals")
+```
+
+
+
+```{r}
+# Partial F Testing
+model1 <- lm(ATINC ~ USHRWK + MBMREGP + VISMINFL + FSEMP + SEX + IMM + EDU + SEX:EDU, data = new1)
+anova(model1, model)
+
+model2 <-lm(ATINC ~ USHRWK + MBMREGP + VISMINFL + FSEMP + SEX + AGE + EDU + SEX:EDU, data = new1)
+anova(model2, model)
+```
+
+
+
+
+```{r}
+model1 <- lm(boxATINC ~ USHRWK + AGE + MBMREGP + VISMINFL + IMM + FSEMP + EDU + SEX + SEX:EDU + VISMINFL:IMM, data = new1)
+anova(model1, model)
+```
+
+
+# BoxCox and making a log model
+# boxCox(model)
+# model_log <- lm(log(number_of_reviews) ~ room_type_binary+host_is_superhost_binary+price_quote_price_per_night+accommodates+beds+bathrooms+minimum_nights+availability_365+review_scores_rating, data = new1)
+# y_value <- resid(model_log)
+# x_value <- fitted(model_log)
+# plot(x = x_value, y = y_value, main="Residual vs Fitted in Log", xlab="Fitted", ylab="Residuals")
+
+
+
+```{r}
+# Calculate the cutoffs
+n <- nrow(new1)
+p <- length(coef(model)) - 1
+
+hcut <- 2 * ((p+1)/n)
+cookcut <- qf(0.5, df1 = p + 1, df2 = n - p - 1)
+fitcut <- 2 * sqrt((p + 1) / n)
+betacut <- 2 / sqrt(n)
+
+
+h_ii <- hatvalues(model)
+r_i <- rstandard(model)
+D_i <- cooks.distance(model)
+dffits_i <- dffits(model)
+dfbetas_i <- dfbetas(model)
+
+
+# which observations are leverage points?
+which(h_ii > hcut)
+
+# which observations are regression outliers?
+which(r_i > 4 | r_i < -4)
+
+# which observations are influential by cook's distance?
+which(D_i > cookcut)
+
+# which observations are influential by dffits?
+which(abs(dffits_i) > fitcut)
+
+# which observations are influential by dfbetas?
+for(i in 1:20){
+  print(paste0("Beta ", i-1))
+  print(which(abs(dfbetas_i[,i]) > betacut))    # this checks all betas in a loop
+}
+
+```
+
+
+
+```{r}
+summary(anova(model))
+```
+
+
+
+```{r}
+# Calculate VIF
+vif(model)
+```
+
+
+
+```{r}
+model1 <- lm(lnATINC ~ USHRWK + AGE + MBMREGP + VISMINFL + IMM + FSEMP + EDU + VISMINFL:IMM, data = new1)
+model2 <- lm(lnATINC ~ USHRWK + AGE + MBMREGP + VISMINFL + IMM + FSEMP + EDU + SEX + VISMINFL:IMM, data = new1)
+
+anova(model, model1)
+anova(model, model2)
+```
+
+
+```{r}
+model1 <- lm(lnATINC ~ USHRWK + AGE + MBMREGP + VISMINFL + IMM + FSEMP + EDU + SEX + IMM:VISMINFL, data = new1)
+
+anova(model1, model)
+```
+
+
+```{r}
+# Read model outputs
+exp(coef(model))
+```
+
+
+
+```{r}
+# Model Validation
+se <- NULL
+
+for(i in 1:nrow(new1)){
+  LOOtrain <- new1[-i,]  
+  LOOtest <- new1[i,]
+  
+  modeltest <- lm(lnATINC ~ USHRWK + AGE + MBMREGP + VISMINFL + IMM + FSEMP + EDU + SEX + IMM:VISMINFL, data = LOOtrain)
+
+  fitted <- (predict(modeltest, newdata=LOOtest))
+  se_i <- (LOOtest$lnATINC-fitted)^2
+  se <- c(se, se_i)
+}
+hist(se, xlim = c(0, 10), breaks = 100)
+mean(se)
+```
+
+
+
+```{r}
+# Check for groups
+library(ggplot2)
+diag_df <- data.frame(
+  fitted = x_value,
+  resid = y_value,
+  group = factor(new1$USHRWKFL) # Ensure the grouping variable is a factor
+)
+
+ggplot(subset(diag_df, group == 1), aes(x = fitted, y = resid, color = group)) +
+  geom_point(size = 3, alpha = 0.8) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "black") +
+  labs(
+    title = "Residuals vs. Fitted Values by Group",
+    x = "Fitted Values",
+    y = "Residuals",
+    color = "Groups"
+  ) +
+  theme_minimal()
+```
+
+
+
